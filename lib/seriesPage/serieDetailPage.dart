@@ -23,8 +23,8 @@ import 'package:Mirarr/moviesPage/functions/f2m_parser.dart';
 import 'package:Mirarr/seriesPage/UI/iran_series_f2m_page.dart';
 import 'package:Mirarr/widgets/expressive_page_route.dart';
 import 'package:Mirarr/widgets/m3_expressive_rating_bar.dart';
-import 'package:hive/hive.dart';
 import 'package:Mirarr/services/api_client.dart';
+import 'package:Mirarr/services/session_store.dart';
 import 'dart:convert';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:Mirarr/moviesPage/UI/cast_crew_row.dart';
@@ -136,8 +136,7 @@ class _SerieDetailPageState extends State<SerieDetailPage> {
   }
 
   Future<void> checkUserLogin() async {
-    final openbox = Hive.box('sessionBox');
-    final sessionData = openbox.get('sessionData');
+    final sessionData = SessionStore.getSessionId();
     if (sessionData != null && mounted) {
       isUserLoggedIn.value = true;
     }
@@ -167,7 +166,7 @@ class _SerieDetailPageState extends State<SerieDetailPage> {
     try {
       final region =
           Provider.of<RegionProvider>(context, listen: false).currentRegion;
-      final sessionId = Hive.box('sessionBox').get('sessionData') as String?;
+      final sessionId = SessionStore.getSessionId();
       final append = <String>[
         'credits',
         'external_ids',
