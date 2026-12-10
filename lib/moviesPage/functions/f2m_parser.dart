@@ -360,29 +360,86 @@ String _textOf(Element? el) {
   return el.text.replaceAll(RegExp(r'\s+'), ' ').trim();
 }
 
-Future<List<F2MSeasonGroup>> fetchF2MDownloadLinks(String imdbId) async {
-  if (imdbId.isEmpty) return [];
-  final formattedId = imdbId.startsWith('tt') ? imdbId : 'tt$imdbId';
+/// Default F2M origin tried before consulting [defaultF2MSourcesUrl].
+const String defaultF2MOrigin = 'https://www.nilfgaard.top';
 
+/// Remote list of newline-separated fallback F2M base URLs.
+const String defaultF2MSourcesUrl =
+    'https://raw.githubusercontent.com/mirarr-app/sources/refs/heads/main/f2msources.txt';
+
+String _normalizeOrigin(String raw) => raw.trim().replaceAll(RegExp(r'/+$'), '');
+
+/// Parses newline-separated F2M base URLs from [rawText], deduplicating and
+/// optionally excluding [excludeOrigin].
+List<String> parseF2MSourcesList(String rawText, {String? excludeOrigin}) {
+  final excluded =
+      excludeOrigin != null ? _normalizeOrigin(excludeOrigin).toLowerCase() : null;
+  final seen = <String>{};
+  final origins = <String>[];
+
+  for (final line in rawText.split(RegExp(r'\r?\n'))) {
+    final trimmed = line.trim();
+    if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null ||
+        !(parsed.scheme == 'http' || parsed.scheme == 'https') ||
+        parsed.host.isEmpty) {
+      continue;
+    }
+    final normalized = _normalizeOrigin(trimmed);
+    final key = normalized.toLowerCase();
+    if (key == excluded || !seen.add(key)) continue;
+    origins.add(normalized);
+  }
+  return origins;
+}
+
+String _resolveF2MPageUrl(
+    String path, String origin, String defaultOrigin) {
+  if (!path.startsWith('http')) {
+    final normalizedPath = path.startsWith('/') ? path : '/$path';
+    return '$origin$normalizedPath';
+  }
+  final parsedPath = Uri.tryParse(path);
+  final parsedDefault = Uri.tryParse(defaultOrigin);
+  if (parsedPath != null &&
+      parsedDefault != null &&
+      origin != defaultOrigin &&
+      parsedPath.host == parsedDefault.host) {
+    final query = parsedPath.hasQuery ? '?${parsedPath.query}' : '';
+    return '$origin${parsedPath.path}$query';
+  }
+  return path;
+}
+
+/// Attempts to search and parse F2M downloads from a single [origin].
+///
+/// Returns `null` if the origin failed (network/timeout, non-2xx status,
+/// invalid JSON, or detail page failure) so callers can try fallback origins.
+Future<List<F2MSeasonGroup>?> _tryFetchF2MFromOrigin({
+  required String origin,
+  required String formattedId,
+  required String defaultOrigin,
+  required ApiClient client,
+}) async {
+  final normalizedOrigin = _normalizeOrigin(origin);
   try {
-    const searchUrl = 'https://www.nilfgaard.top/quick-search';
-    const siteOrigin = 'https://www.nilfgaard.top';
-
-    final response = await apiClient.post(
-      Uri.parse(searchUrl),
-      headers: {
+    final response = await client.post(
+      Uri.parse('$normalizedOrigin/quick-search'),
+      headers: const {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: 'q=${Uri.encodeQueryComponent(formattedId)}&sort=${Uri.encodeQueryComponent('modified_at:desc')}',
+      body:
+          'q=${Uri.encodeQueryComponent(formattedId)}&sort=${Uri.encodeQueryComponent('modified_at:desc')}',
       timeout: const Duration(seconds: 10),
     );
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      return [];
+      return null;
     }
 
     final decoded = jsonDecode(response.body);
-    if (decoded is! List) return [];
+    if (decoded is! List) return null;
 
     String? pageUrl;
     for (final item in decoded) {
@@ -390,23 +447,78 @@ Future<List<F2MSeasonGroup>> fetchF2MDownloadLinks(String imdbId) async {
       if (item['imdb_id']?.toString() != formattedId) continue;
       final path = item['url']?.toString();
       if (path == null || path.isEmpty) continue;
-      pageUrl = path.startsWith('http') ? path : '$siteOrigin$path';
+      pageUrl = _resolveF2MPageUrl(path, normalizedOrigin, defaultOrigin);
       break;
     }
 
-    if (pageUrl == null) return [];
+    if (pageUrl == null) return const [];
 
-    final pageResponse = await apiClient.get(
+    final pageResponse = await client.get(
       Uri.parse(pageUrl),
       timeout: const Duration(seconds: 12),
     );
 
     if (pageResponse.statusCode < 200 || pageResponse.statusCode >= 300) {
-      return [];
+      return null;
     }
 
     return parseF2MDownloads(pageResponse.body);
   } catch (_) {
+    return null;
+  }
+}
+
+/// Fetches F2M download groups for [imdbId], trying [defaultOrigin] first and
+/// falling back to base URLs listed at [sourcesUrl] if [defaultOrigin] fails.
+Future<List<F2MSeasonGroup>> fetchF2MDownloadLinks(
+  String imdbId, {
+  ApiClient? client,
+  String defaultOrigin = defaultF2MOrigin,
+  String sourcesUrl = defaultF2MSourcesUrl,
+}) async {
+  if (imdbId.isEmpty) return [];
+  final formattedId = imdbId.startsWith('tt') ? imdbId : 'tt$imdbId';
+  final activeClient = client ?? apiClient;
+  final normalizedDefault = _normalizeOrigin(defaultOrigin);
+
+  final primaryResult = await _tryFetchF2MFromOrigin(
+    origin: normalizedDefault,
+    formattedId: formattedId,
+    defaultOrigin: normalizedDefault,
+    client: activeClient,
+  );
+  if (primaryResult != null) {
+    return primaryResult;
+  }
+
+  try {
+    final sourcesResponse = await activeClient.get(
+      Uri.parse(sourcesUrl),
+      timeout: const Duration(seconds: 8),
+    );
+    if (sourcesResponse.statusCode < 200 || sourcesResponse.statusCode >= 300) {
+      return [];
+    }
+
+    final fallbackOrigins = parseF2MSourcesList(
+      sourcesResponse.body,
+      excludeOrigin: normalizedDefault,
+    );
+
+    for (final origin in fallbackOrigins) {
+      final result = await _tryFetchF2MFromOrigin(
+        origin: origin,
+        formattedId: formattedId,
+        defaultOrigin: normalizedDefault,
+        client: activeClient,
+      );
+      if (result != null) {
+        return result;
+      }
+    }
+  } catch (_) {
     return [];
   }
+
+  return [];
 }
