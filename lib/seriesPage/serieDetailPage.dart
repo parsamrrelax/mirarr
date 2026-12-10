@@ -117,12 +117,12 @@ class _SerieDetailPageState extends State<SerieDetailPage> {
     super.dispose();
   }
 
-  Future<void> _checkF2M(String id) async {
+  Future<void> _checkF2M(String id, String region) async {
     if (isCheckingF2M.value) return;
     isCheckingF2M.value = true;
 
     try {
-      final groups = await fetchF2MDownloadLinks(id);
+      final groups = await fetchF2MDownloadLinks(id, region: region);
       if (!mounted) return;
       f2mGroups.value = groups;
       hasF2MResults.value = groups.isNotEmpty;
@@ -210,7 +210,7 @@ class _SerieDetailPageState extends State<SerieDetailPage> {
 
       if (fetchedImdbId != null) {
         if (region == 'iran') {
-          _checkF2M(fetchedImdbId);
+          _checkF2M(fetchedImdbId, region);
         }
         await getSerieRatings(
             fetchedImdbId, updateImdbRating, updateRottenTomatoesRating);

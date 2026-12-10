@@ -1,3 +1,4 @@
+import 'package:Mirarr/functions/regionprovider_class.dart';
 import 'package:Mirarr/moviesPage/checkers/custom_tmdb_ids_effects.dart';
 import 'package:Mirarr/moviesPage/functions/f2m_parser.dart';
 import 'package:Mirarr/moviesPage/functions/watch_links.dart';
@@ -6,6 +7,7 @@ import 'package:Mirarr/widgets/expressive_interactive_container.dart';
 import 'package:Mirarr/widgets/iran_watch_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 class IranMovieWatchPage extends StatefulWidget {
@@ -72,10 +74,20 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
     await _loadAllSources();
   }
 
+  String _readRegion() {
+    try {
+      return Provider.of<RegionProvider>(context, listen: false).currentRegion;
+    } catch (_) {
+      return 'iran';
+    }
+  }
+
   Future<void> _loadF2M() async {
     try {
-      final loader = widget.f2mLoader ?? fetchF2MDownloadLinks;
-      final groups = await loader(widget.imdbId);
+      final region = _readRegion();
+      final groups = widget.f2mLoader != null
+          ? await widget.f2mLoader!(widget.imdbId)
+          : await fetchF2MDownloadLinks(widget.imdbId, region: region);
       if (mounted) {
         setState(() {
           _f2mGroups = groups;

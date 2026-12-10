@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:Mirarr/services/api_client.dart';
@@ -367,6 +368,29 @@ const String defaultF2MOrigin = 'https://www.nilfgaard.top';
 const String defaultF2MSourcesUrl =
     'https://raw.githubusercontent.com/mirarr-app/sources/refs/heads/main/f2msources.txt';
 
+/// Web-only CORS proxy worker origins keyed by region.
+const String f2mWebProxyIranOrigin = 'https://f2m.parsaoo.ir';
+const String f2mWebProxyWorldwideOrigin = 'https://f2m.maybeparsa.top';
+
+/// Returns the web CORS proxy origin for [region].
+String getF2MWebProxyOrigin(String region) {
+  return region == 'iran'
+      ? f2mWebProxyIranOrigin
+      : f2mWebProxyWorldwideOrigin;
+}
+
+Uri _buildF2MRequestUri(
+  Uri target, {
+  required bool useWebProxy,
+  required String region,
+}) {
+  if (!useWebProxy) return target;
+  final proxyOrigin = getF2MWebProxyOrigin(region);
+  return Uri.parse(
+    '$proxyOrigin/?url=${Uri.encodeQueryComponent(target.toString())}',
+  );
+}
+
 String _normalizeOrigin(String raw) => raw.trim().replaceAll(RegExp(r'/+$'), '');
 
 /// Parses newline-separated F2M base URLs from [rawText], deduplicating and
@@ -421,11 +445,18 @@ Future<List<F2MSeasonGroup>?> _tryFetchF2MFromOrigin({
   required String formattedId,
   required String defaultOrigin,
   required ApiClient client,
+  required bool useWebProxy,
+  required String region,
 }) async {
   final normalizedOrigin = _normalizeOrigin(origin);
   try {
-    final response = await client.post(
+    final searchUri = _buildF2MRequestUri(
       Uri.parse('$normalizedOrigin/quick-search'),
+      useWebProxy: useWebProxy,
+      region: region,
+    );
+    final response = await client.post(
+      searchUri,
       headers: const {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
@@ -453,8 +484,13 @@ Future<List<F2MSeasonGroup>?> _tryFetchF2MFromOrigin({
 
     if (pageUrl == null) return const [];
 
-    final pageResponse = await client.get(
+    final pageUri = _buildF2MRequestUri(
       Uri.parse(pageUrl),
+      useWebProxy: useWebProxy,
+      region: region,
+    );
+    final pageResponse = await client.get(
+      pageUri,
       timeout: const Duration(seconds: 12),
     );
 
@@ -470,8 +506,14 @@ Future<List<F2MSeasonGroup>?> _tryFetchF2MFromOrigin({
 
 /// Fetches F2M download groups for [imdbId], trying [defaultOrigin] first and
 /// falling back to base URLs listed at [sourcesUrl] if [defaultOrigin] fails.
+///
+/// On Web ([kIsWeb] or [useWebProxy] = `true`), F2M requests are routed through
+/// the region's Cloudflare Worker (`f2m.parsaoo.ir` for `iran`,
+/// `f2m.maybeparsa.top` otherwise); native platforms connect directly.
 Future<List<F2MSeasonGroup>> fetchF2MDownloadLinks(
   String imdbId, {
+  String region = 'worldwide',
+  bool? useWebProxy,
   ApiClient? client,
   String defaultOrigin = defaultF2MOrigin,
   String sourcesUrl = defaultF2MSourcesUrl,
@@ -480,12 +522,15 @@ Future<List<F2MSeasonGroup>> fetchF2MDownloadLinks(
   final formattedId = imdbId.startsWith('tt') ? imdbId : 'tt$imdbId';
   final activeClient = client ?? apiClient;
   final normalizedDefault = _normalizeOrigin(defaultOrigin);
+  final shouldProxyForWeb = useWebProxy ?? kIsWeb;
 
   final primaryResult = await _tryFetchF2MFromOrigin(
     origin: normalizedDefault,
     formattedId: formattedId,
     defaultOrigin: normalizedDefault,
     client: activeClient,
+    useWebProxy: shouldProxyForWeb,
+    region: region,
   );
   if (primaryResult != null) {
     return primaryResult;
@@ -511,6 +556,8 @@ Future<List<F2MSeasonGroup>> fetchF2MDownloadLinks(
         formattedId: formattedId,
         defaultOrigin: normalizedDefault,
         client: activeClient,
+        useWebProxy: shouldProxyForWeb,
+        region: region,
       );
       if (result != null) {
         return result;

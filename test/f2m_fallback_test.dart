@@ -184,4 +184,129 @@ void main() {
       expect(groups, isEmpty);
     });
   });
+
+  group('web-only worker routing', () {
+    test('selects region-specific worker origins for web', () {
+      expect(getF2MWebProxyOrigin('iran'), 'https://f2m.parsaoo.ir');
+      expect(getF2MWebProxyOrigin('worldwide'), 'https://f2m.maybeparsa.top');
+    });
+
+    test('routes through f2m.parsaoo.ir when useWebProxy=true and region=iran', () async {
+      final requestedUrls = <String>[];
+      final client = ApiClient.custom(
+        MockClient((request) async {
+          final url = request.url.toString();
+          requestedUrls.add(url);
+
+          if (url ==
+              'https://f2m.parsaoo.ir/?url=${Uri.encodeQueryComponent('$defaultF2MOrigin/quick-search')}') {
+            return http.Response(
+              jsonEncode([
+                {'imdb_id': 'tt0816692', 'url': '/movie/interstellar'},
+              ]),
+              200,
+            );
+          }
+          if (url ==
+              'https://f2m.parsaoo.ir/?url=${Uri.encodeQueryComponent('$defaultF2MOrigin/movie/interstellar')}') {
+            return _utf8Html(_sampleF2MHtml);
+          }
+          return http.Response('Unexpected: $url', 404);
+        }),
+      );
+
+      final groups = await fetchF2MDownloadLinks(
+        'tt0816692',
+        region: 'iran',
+        useWebProxy: true,
+        client: client,
+      );
+
+      expect(groups, hasLength(1));
+      expect(
+        requestedUrls,
+        everyElement(startsWith('https://f2m.parsaoo.ir/?url=')),
+      );
+    });
+
+    test('routes through f2m.maybeparsa.top when useWebProxy=true and region=worldwide', () async {
+      final requestedUrls = <String>[];
+      final client = ApiClient.custom(
+        MockClient((request) async {
+          final url = request.url.toString();
+          requestedUrls.add(url);
+
+          if (url ==
+              'https://f2m.maybeparsa.top/?url=${Uri.encodeQueryComponent('$defaultF2MOrigin/quick-search')}') {
+            return http.Response('Down', 503);
+          }
+          if (url == defaultF2MSourcesUrl) {
+            return http.Response('https://www.myf2ms.top\n', 200);
+          }
+          if (url ==
+              'https://f2m.maybeparsa.top/?url=${Uri.encodeQueryComponent('https://www.myf2ms.top/quick-search')}') {
+            return http.Response(
+              jsonEncode([
+                {'imdb_id': 'tt0816692', 'url': '/movie/interstellar'},
+              ]),
+              200,
+            );
+          }
+          if (url ==
+              'https://f2m.maybeparsa.top/?url=${Uri.encodeQueryComponent('https://www.myf2ms.top/movie/interstellar')}') {
+            return _utf8Html(_sampleF2MHtml);
+          }
+          return http.Response('Unexpected: $url', 404);
+        }),
+      );
+
+      final groups = await fetchF2MDownloadLinks(
+        'tt0816692',
+        region: 'worldwide',
+        useWebProxy: true,
+        client: client,
+      );
+
+      expect(groups, hasLength(1));
+      expect(
+        requestedUrls.where((u) => u != defaultF2MSourcesUrl),
+        everyElement(startsWith('https://f2m.maybeparsa.top/?url=')),
+      );
+    });
+
+    test('does not touch workers when useWebProxy=false even in iran region', () async {
+      final requestedUrls = <String>[];
+      final client = ApiClient.custom(
+        MockClient((request) async {
+          final url = request.url.toString();
+          requestedUrls.add(url);
+          if (url == '$defaultF2MOrigin/quick-search') {
+            return http.Response(
+              jsonEncode([
+                {'imdb_id': 'tt0816692', 'url': '/movie/interstellar'},
+              ]),
+              200,
+            );
+          }
+          if (url == '$defaultF2MOrigin/movie/interstellar') {
+            return _utf8Html(_sampleF2MHtml);
+          }
+          return http.Response('Unexpected', 404);
+        }),
+      );
+
+      final groups = await fetchF2MDownloadLinks(
+        'tt0816692',
+        region: 'iran',
+        useWebProxy: false,
+        client: client,
+      );
+
+      expect(groups, hasLength(1));
+      expect(
+        requestedUrls,
+        everyElement(startsWith(defaultF2MOrigin)),
+      );
+    });
+  });
 }
