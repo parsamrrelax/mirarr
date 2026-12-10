@@ -247,8 +247,183 @@ void main() {
       expect(find.byKey(const ValueKey('season_filter_dropdown_header')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('bottom_spacing')), findsOneWidget);
-      expect(find.text('Season 1'), findsOneWidget);
-      expect(find.text('Season 2'), findsOneWidget);
+      expect(find.text('Season 1'), findsAtLeastNWidgets(1));
+      expect(find.text('Season 2'), findsAtLeastNWidgets(1));
+    });
+
+    testWidgets('uses dropdown filter on narrow mobile screen (400x800)',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const groups = [
+        F2MSeasonGroup(
+          seasonName: 'Season 1',
+          items: [
+            F2MDownloadItem(
+              title: 'S01 1080p',
+              quality: '1080p',
+              encoder: 'GalaxyTV',
+              size: '450 MB',
+              extraTags: [],
+              links: [F2MLink(label: 'Episode Folder', url: 'https://f2m.test/s1')],
+            ),
+          ],
+        ),
+        F2MSeasonGroup(
+          seasonName: 'Season 2',
+          items: [
+            F2MDownloadItem(
+              title: 'S02 720p',
+              quality: '720p',
+              encoder: 'PSA',
+              size: '250 MB',
+              extraTags: [],
+              links: [F2MLink(label: 'Episode Folder', url: 'https://f2m.test/s2')],
+            ),
+          ],
+        ),
+      ];
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: IranSeriesF2MPage(
+            serieId: 200,
+            serieName: 'Severance',
+            imdbId: 'tt11280740',
+            f2mGroups: groups,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DropdownButton<String>), findsOneWidget);
+    });
+
+    testWidgets('uses side-by-side desktop sidebar and multi-column grid at 1920x1080',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const groups = [
+        F2MSeasonGroup(
+          seasonName: 'Season 1',
+          items: [
+            F2MDownloadItem(
+              title: 'S01 1080p',
+              quality: '1080p',
+              encoder: 'GalaxyTV',
+              size: '450 MB',
+              extraTags: [],
+              links: [F2MLink(label: 'Episode Folder', url: 'https://f2m.test/s1-1080')],
+            ),
+            F2MDownloadItem(
+              title: 'S01 720p',
+              quality: '720p',
+              encoder: 'PSA',
+              size: '250 MB',
+              extraTags: [],
+              links: [F2MLink(label: 'Episode Folder', url: 'https://f2m.test/s1-720')],
+            ),
+          ],
+        ),
+        F2MSeasonGroup(
+          seasonName: 'Season 2',
+          items: [
+            F2MDownloadItem(
+              title: 'S02 1080p',
+              quality: '1080p',
+              encoder: 'PSA',
+              size: '480 MB',
+              extraTags: [],
+              links: [F2MLink(label: 'Episode Folder', url: 'https://f2m.test/s2-1080')],
+            ),
+          ],
+        ),
+      ];
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: IranSeriesF2MPage(
+            serieId: 200,
+            serieName: 'Severance',
+            imdbId: 'tt11280740',
+            f2mGroups: groups,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final sidebarRect = tester.getRect(
+          find.byKey(const ValueKey('season_filter_dropdown_header')));
+      expect(sidebarRect.left, lessThan(40));
+
+      // First season auto-expands on desktop and lays out its 2 cards side-by-side.
+      final card1Rect = tester.getRect(find.text('S01 1080p'));
+      final card2Rect = tester.getRect(find.text('S01 720p'));
+      expect(card1Rect.left, greaterThan(sidebarRect.right));
+      expect(card2Rect.left, greaterThan(card1Rect.right));
+
+      // Filter to Season 2 via sidebar.
+      await tester.tap(find.text('Season 2').first);
+      await tester.pumpAndSettle();
+      expect(find.text('S02 1080p'), findsOneWidget);
+    });
+  });
+
+  group('IranMovieWatchPage desktop 16:9 layout', () {
+    testWidgets('uses split pane and multi-column cards across full 1920x1080 width',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: IranMovieWatchPage(
+            movieId: 100,
+            movieTitle: 'Interstellar',
+            releaseDate: '2014-11-07',
+            imdbId: 'tt0816692',
+            f2mLoader: (_) async => const [],
+            directLoader: (_, __, ___) async => [
+              DownloadItem(
+                fileName: 'Interstellar.2014.1080p.mkv',
+                url: 'https://berlin.test/1',
+                size: '2.0 GB',
+                server: 'Berlin',
+              ),
+              DownloadItem(
+                fileName: 'Interstellar.2014.720p.mkv',
+                url: 'https://tokyo.test/2',
+                size: '1.1 GB',
+                server: 'Tokyo',
+              ),
+            ],
+            watchOptionsLoader: () async => {
+              'VidSrc': {'url': 'https://vidsrc.test/{movieId}', 'hasSubs': true},
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final card1Rect =
+          tester.getRect(find.text('Interstellar.2014.1080p.mkv'));
+      final card2Rect =
+          tester.getRect(find.text('Interstellar.2014.720p.mkv'));
+      final watchHeaderRect =
+          tester.getRect(find.text('Streaming Watch Options'));
+
+      // Direct download cards sit side-by-side in left pane; watch options sit in right sidebar.
+      expect(card1Rect.left, lessThan(200));
+      expect(card2Rect.left, greaterThan(card1Rect.right));
+      expect(watchHeaderRect.left, greaterThan(1400));
     });
   });
 }

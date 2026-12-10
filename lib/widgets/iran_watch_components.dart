@@ -335,6 +335,7 @@ class IranF2MItemCard extends StatelessWidget {
   final Color accentColor;
   final ValueChanged<String> onLaunchUrl;
   final ValueChanged<String> onCopyUrl;
+  final EdgeInsetsGeometry margin;
 
   const IranF2MItemCard({
     super.key,
@@ -342,6 +343,7 @@ class IranF2MItemCard extends StatelessWidget {
     required this.accentColor,
     required this.onLaunchUrl,
     required this.onCopyUrl,
+    this.margin = const EdgeInsets.only(bottom: 10),
   });
 
   @override
@@ -372,7 +374,7 @@ class IranF2MItemCard extends StatelessWidget {
     ];
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: margin,
       decoration: RetroPixelThemeExtension.adaptiveDecoration(
         context,
         fallbackRadius: 18,
@@ -489,6 +491,7 @@ class IranDirectDownloadCard extends StatelessWidget {
   final VoidCallback onCopy;
   final VoidCallback? onDownloadSubtitle;
   final IconData fallbackIcon;
+  final EdgeInsetsGeometry margin;
 
   const IranDirectDownloadCard({
     super.key,
@@ -503,6 +506,7 @@ class IranDirectDownloadCard extends StatelessWidget {
     this.subtitleUrl,
     this.onDownloadSubtitle,
     this.fallbackIcon = Icons.movie_outlined,
+    this.margin = const EdgeInsets.only(bottom: 10),
   });
 
   @override
@@ -514,7 +518,7 @@ class IranDirectDownloadCard extends StatelessWidget {
     final pillRadius = RetroPixelThemeExtension.radiusOr(context, 20);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: margin,
       decoration: RetroPixelThemeExtension.adaptiveDecoration(
         context,
         fallbackRadius: 18,
@@ -657,6 +661,143 @@ class IranDirectDownloadCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Computes the number of card columns for a given available container width.
+int iranGridColumnsForWidth(double width, {int maxColumns = 3}) {
+  if (width >= 1260 && maxColumns >= 3) return 3;
+  if (width >= 680 && maxColumns >= 2) return 2;
+  return 1;
+}
+
+/// Builds a single row of [columns] slots from [children] starting at [rowIndex],
+/// keeping partial last rows aligned without distorting card widths.
+Widget _buildResponsiveGridRow({
+  required List<Widget> children,
+  required int rowIndex,
+  required int columns,
+  required double spacing,
+}) {
+  final start = rowIndex * columns;
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (var col = 0; col < columns; col++) ...[
+        if (col > 0) SizedBox(width: spacing),
+        Expanded(
+          child: (start + col < children.length)
+              ? children[start + col]
+              : const SizedBox.shrink(),
+        ),
+      ],
+    ],
+  );
+}
+
+/// Non-sliver multi-column card grid that adapts cleanly from 1 column on
+/// mobile to 2–3 columns on wide desktop screens without fixed aspect ratios.
+class IranResponsiveCardGrid extends StatelessWidget {
+  final List<Widget> children;
+  final double spacing;
+  final int maxColumns;
+
+  const IranResponsiveCardGrid({
+    super.key,
+    required this.children,
+    this.spacing = 12,
+    this.maxColumns = 3,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = iranGridColumnsForWidth(
+          constraints.maxWidth,
+          maxColumns: maxColumns,
+        );
+        if (columns == 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0) SizedBox(height: spacing),
+                children[i],
+              ],
+            ],
+          );
+        }
+
+        final rowCount = (children.length + columns - 1) ~/ columns;
+        return Column(
+          children: [
+            for (var r = 0; r < rowCount; r++) ...[
+              if (r > 0) SizedBox(height: spacing),
+              _buildResponsiveGridRow(
+                children: children,
+                rowIndex: r,
+                columns: columns,
+                spacing: spacing,
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Sliver variant of [IranResponsiveCardGrid] for lazy row rendering in
+/// [CustomScrollView].
+class IranResponsiveSliverCardGrid extends StatelessWidget {
+  final List<Widget> children;
+  final double availableWidth;
+  final EdgeInsetsGeometry padding;
+  final double spacing;
+  final int maxColumns;
+
+  const IranResponsiveSliverCardGrid({
+    super.key,
+    required this.children,
+    required this.availableWidth,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+    this.spacing = 12,
+    this.maxColumns = 3,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final columns = iranGridColumnsForWidth(
+      availableWidth,
+      maxColumns: maxColumns,
+    );
+    final rowCount = (children.length + columns - 1) ~/ columns;
+
+    return SliverPadding(
+      padding: padding,
+      sliver: SliverList(
+        delegate: SliverChildBuilderDelegate(
+          (context, index) {
+            final row = columns == 1
+                ? children[index]
+                : _buildResponsiveGridRow(
+                    children: children,
+                    rowIndex: index,
+                    columns: columns,
+                    spacing: spacing,
+                  );
+            return Padding(
+              padding: EdgeInsets.only(bottom: index == rowCount - 1 ? 0 : spacing),
+              child: row,
+            );
+          },
+          childCount: rowCount,
+        ),
       ),
     );
   }

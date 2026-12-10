@@ -190,6 +190,9 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
     final hasF2M = _f2mGroups.isNotEmpty;
     final hasDirect = _directDownloads.isNotEmpty;
     final hasWatch = _watchOptions.isNotEmpty;
+    final hasDownloadsSection =
+        _isLoadingF2M || hasF2M || _isLoadingDirect || hasDirect;
+    final hasWatchSection = _isLoadingWatchOptions || hasWatch;
     final hasAnyContent = hasF2M || hasDirect || hasWatch;
 
     final servers = <String>{
@@ -223,11 +226,15 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
             Row(
               children: [
                 if (widget.releaseDate.isNotEmpty) ...[
-                  Text(
-                    widget.releaseDate.split('-')[0],
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colorScheme.onSurfaceVariant,
+                  Flexible(
+                    child: Text(
+                      widget.releaseDate.split('-')[0],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -245,135 +252,312 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _refreshAll,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 820),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+
+          if (isDoneLoadingAll && !hasAnyContent) {
+            return _buildEmptyState(theme, colorScheme, mainColor);
+          }
+
+          final bool useSplitLayout =
+              width >= 1080 && hasDownloadsSection && hasWatchSection;
+
+          if (useSplitLayout) {
+            final sidebarWidth = width >= 1480 ? 380.0 : 320.0;
+            final leftWidth = width - sidebarWidth - 68;
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: _refreshAll,
+                      child: CustomScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        slivers: [
+                          ..._buildDownloadsSectionSlivers(
+                            theme: theme,
+                            mainColor: mainColor,
+                            availableWidth: leftWidth,
+                            horizontalPadding: 4,
+                            hasF2M: hasF2M,
+                            hasDirect: hasDirect,
+                            servers: servers,
+                            filteredDirect: filteredDirect,
+                            maxColumns: 2,
+                          ),
+                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 20),
+                  SizedBox(
+                    width: sidebarWidth,
+                    child: _buildWatchSidebarPanel(
+                      theme: theme,
+                      colorScheme: colorScheme,
+                      mainColor: mainColor,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final horizontalPadding = width >= 700 ? 24.0 : 16.0;
+          return RefreshIndicator(
+            onRefresh: _refreshAll,
             child: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
               ),
               slivers: [
-                // Section 1: F2M Downloads (Priority 1)
-                if (_isLoadingF2M)
-                  SliverToBoxAdapter(
-                    child: IranSectionHeader(
-                      icon: Icons.cloud_download_rounded,
-                      pixelAsset: RetroPixelAssets.download,
-                      title: 'F2M Downloads',
-                      accentColor: mainColor,
-                      isLoading: true,
-                    ),
-                  )
-                else if (hasF2M)
-                  ..._buildF2MSlivers(theme, mainColor),
-
-                // Section 2: Direct Downloads (Priority 2)
-                if (_isLoadingDirect)
-                  SliverToBoxAdapter(
-                    child: IranSectionHeader(
-                      icon: Icons.dns_rounded,
-                      pixelAsset: RetroPixelAssets.folder,
-                      title: 'Direct Server Downloads',
-                      accentColor: mainColor,
-                      isLoading: true,
-                    ),
-                  )
-                else if (hasDirect)
-                  ..._buildDirectDownloadsSlivers(
-                    theme,
-                    mainColor,
-                    servers,
-                    filteredDirect,
-                  ),
-
-                // Section 3: Watch Options (Priority 3)
+                ..._buildDownloadsSectionSlivers(
+                  theme: theme,
+                  mainColor: mainColor,
+                  availableWidth: width - (horizontalPadding * 2),
+                  horizontalPadding: horizontalPadding,
+                  hasF2M: hasF2M,
+                  hasDirect: hasDirect,
+                  servers: servers,
+                  filteredDirect: filteredDirect,
+                  maxColumns: 3,
+                ),
                 if (_isLoadingWatchOptions)
-                  SliverToBoxAdapter(
-                    child: IranSectionHeader(
-                      icon: Icons.play_circle_filled_rounded,
-                      pixelAsset: RetroPixelAssets.play,
-                      title: 'Streaming Watch Options',
-                      accentColor: mainColor,
-                      isLoading: true,
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPadding > 16
+                          ? horizontalPadding - 16
+                          : 0,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: IranSectionHeader(
+                        icon: Icons.play_circle_filled_rounded,
+                        pixelAsset: RetroPixelAssets.play,
+                        title: 'Streaming Watch Options',
+                        accentColor: mainColor,
+                        isLoading: true,
+                      ),
                     ),
                   )
                 else if (hasWatch)
-                  ..._buildWatchOptionsSlivers(theme, mainColor),
-
-                // All done and empty fallback
-                if (isDoneLoadingAll && !hasAnyContent)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(32.0),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(
-                                color: mainColor.withValues(alpha: 0.1),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.movie_outlined,
-                                size: 40,
-                                color: mainColor,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'No Options Available',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'No watch or download sources were found for this movie right now.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            FilledButton.tonalIcon(
-                              onPressed: _refreshAll,
-                              icon: const Icon(Icons.refresh_rounded, size: 18),
-                              label: const Text('Try Again'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                  ..._buildWatchOptionsSlivers(
+                    theme: theme,
+                    mainColor: mainColor,
+                    availableWidth: width - (horizontalPadding * 2),
+                    horizontalPadding: horizontalPadding,
                   ),
-
                 const SliverToBoxAdapter(
                   child: SizedBox(height: 28),
                 ),
               ],
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
+  Widget _buildEmptyState(
+      ThemeData theme, ColorScheme colorScheme, Color mainColor) {
+    return RefreshIndicator(
+      onRefresh: _refreshAll,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: mainColor.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.movie_outlined,
+                        size: 40,
+                        color: mainColor,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'No Options Available',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'No watch or download sources were found for this movie right now.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton.tonalIcon(
+                      onPressed: _refreshAll,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Try Again'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWatchSidebarPanel({
+    required ThemeData theme,
+    required ColorScheme colorScheme,
+    required Color mainColor,
+  }) {
+    final keys = _watchOptions.keys.toList();
+    return Container(
+      decoration: RetroPixelThemeExtension.adaptiveDecoration(
+        context,
+        fallbackRadius: 20,
+        color: colorScheme.surfaceContainerLow.withValues(alpha: 0.75),
+        fallbackBorderColor: colorScheme.outlineVariant.withValues(alpha: 0.3),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IranSectionHeader(
+            icon: Icons.play_circle_filled_rounded,
+            pixelAsset: RetroPixelAssets.play,
+            title: 'Streaming Watch Options',
+            accentColor: mainColor,
+            count: _isLoadingWatchOptions ? null : keys.length,
+            isLoading: _isLoadingWatchOptions,
+          ),
+          if (!_isLoadingWatchOptions && keys.isNotEmpty)
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                physics: const BouncingScrollPhysics(),
+                itemCount: keys.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final key = keys[index];
+                  return _buildWatchOptionTile(
+                    theme,
+                    mainColor,
+                    key,
+                    _watchOptions[key],
+                    margin: EdgeInsets.zero,
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildDownloadsSectionSlivers({
+    required ThemeData theme,
+    required Color mainColor,
+    required double availableWidth,
+    required double horizontalPadding,
+    required bool hasF2M,
+    required bool hasDirect,
+    required List<String> servers,
+    required List<DownloadItem> filteredDirect,
+    required int maxColumns,
+  }) {
+    final headerOuterAdjust =
+        horizontalPadding > 16 ? horizontalPadding - 16 : 0.0;
+    return [
+      if (_isLoadingF2M)
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: headerOuterAdjust),
+          sliver: SliverToBoxAdapter(
+            child: IranSectionHeader(
+              icon: Icons.cloud_download_rounded,
+              pixelAsset: RetroPixelAssets.download,
+              title: 'F2M Downloads',
+              accentColor: mainColor,
+              isLoading: true,
+            ),
+          ),
+        )
+      else if (hasF2M)
+        ..._buildF2MSlivers(
+          theme: theme,
+          mainColor: mainColor,
+          availableWidth: availableWidth,
+          horizontalPadding: horizontalPadding,
+          maxColumns: maxColumns,
+        ),
+      if (_isLoadingDirect)
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: headerOuterAdjust),
+          sliver: SliverToBoxAdapter(
+            child: IranSectionHeader(
+              icon: Icons.dns_rounded,
+              pixelAsset: RetroPixelAssets.folder,
+              title: 'Direct Server Downloads',
+              accentColor: mainColor,
+              isLoading: true,
+            ),
+          ),
+        )
+      else if (hasDirect)
+        ..._buildDirectDownloadsSlivers(
+          theme: theme,
+          mainColor: mainColor,
+          availableWidth: availableWidth,
+          horizontalPadding: horizontalPadding,
+          servers: servers,
+          filteredDirect: filteredDirect,
+          maxColumns: maxColumns,
+        ),
+    ];
+  }
+
   // --- 1. F2M UI ---
-  List<Widget> _buildF2MSlivers(ThemeData theme, Color mainColor) {
+  List<Widget> _buildF2MSlivers({
+    required ThemeData theme,
+    required Color mainColor,
+    required double availableWidth,
+    required double horizontalPadding,
+    required int maxColumns,
+  }) {
     final totalItems =
         _f2mGroups.fold<int>(0, (sum, group) => sum + group.items.length);
+    final headerOuterAdjust =
+        horizontalPadding > 16 ? horizontalPadding - 16 : 0.0;
     final widgets = <Widget>[
-      SliverToBoxAdapter(
-        child: IranSectionHeader(
-          icon: Icons.cloud_download_rounded,
-          pixelAsset: RetroPixelAssets.download,
-          title: 'F2M Downloads',
-          accentColor: mainColor,
-          count: totalItems,
+      SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: headerOuterAdjust),
+        sliver: SliverToBoxAdapter(
+          child: IranSectionHeader(
+            icon: Icons.cloud_download_rounded,
+            pixelAsset: RetroPixelAssets.download,
+            title: 'F2M Downloads',
+            accentColor: mainColor,
+            count: totalItems,
+          ),
         ),
       ),
     ];
@@ -383,7 +567,8 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
         widgets.add(
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+              padding:
+                  EdgeInsets.fromLTRB(horizontalPadding, 4, horizontalPadding, 6),
               child: Text(
                 group.seasonName,
                 style: theme.textTheme.labelLarge?.copyWith(
@@ -397,22 +582,20 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
       }
 
       widgets.add(
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final item = group.items[index];
-                return IranF2MItemCard(
-                  item: item,
-                  accentColor: mainColor,
-                  onLaunchUrl: _launchUrl,
-                  onCopyUrl: _copyToClipboard,
-                );
-              },
-              childCount: group.items.length,
-            ),
-          ),
+        IranResponsiveSliverCardGrid(
+          availableWidth: availableWidth,
+          maxColumns: maxColumns,
+          padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+          children: [
+            for (final item in group.items)
+              IranF2MItemCard(
+                item: item,
+                accentColor: mainColor,
+                margin: EdgeInsets.zero,
+                onLaunchUrl: _launchUrl,
+                onCopyUrl: _copyToClipboard,
+              ),
+          ],
         ),
       );
     }
@@ -421,28 +604,37 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
   }
 
   // --- 2. Direct Downloads UI ---
-  List<Widget> _buildDirectDownloadsSlivers(
-    ThemeData theme,
-    Color mainColor,
-    List<String> servers,
-    List<DownloadItem> filteredDirect,
-  ) {
+  List<Widget> _buildDirectDownloadsSlivers({
+    required ThemeData theme,
+    required Color mainColor,
+    required double availableWidth,
+    required double horizontalPadding,
+    required List<String> servers,
+    required List<DownloadItem> filteredDirect,
+    required int maxColumns,
+  }) {
     final radius = RetroPixelThemeExtension.radiusOr(context, 20);
+    final headerOuterAdjust =
+        horizontalPadding > 16 ? horizontalPadding - 16 : 0.0;
     return [
-      SliverToBoxAdapter(
-        child: IranSectionHeader(
-          icon: Icons.dns_rounded,
-          pixelAsset: RetroPixelAssets.folder,
-          title: 'Direct Server Downloads',
-          accentColor: mainColor,
-          count: filteredDirect.length,
+      SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: headerOuterAdjust),
+        sliver: SliverToBoxAdapter(
+          child: IranSectionHeader(
+            icon: Icons.dns_rounded,
+            pixelAsset: RetroPixelAssets.folder,
+            title: 'Direct Server Downloads',
+            accentColor: mainColor,
+            count: filteredDirect.length,
+          ),
         ),
       ),
       if (servers.length > 1)
         SliverToBoxAdapter(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            padding:
+                EdgeInsets.fromLTRB(horizontalPadding, 0, horizontalPadding, 10),
             child: Row(
               children: ['All', ...servers].map((server) {
                 final selected = _selectedServer == server;
@@ -479,62 +671,77 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
             ),
           ),
         ),
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final item = filteredDirect[index];
-              return IranDirectDownloadCard(
-                fileName: item.fileName,
-                server: item.server,
-                size: item.size,
-                qualitySource: item.fileName,
-                mayCensorContent: item.mayCensorContent,
-                accentColor: mainColor,
-                onDownload: () => _launchUrl(item.url),
-                onCopy: () => _copyToClipboard(item.url),
-              );
-            },
-            childCount: filteredDirect.length,
-          ),
-        ),
+      IranResponsiveSliverCardGrid(
+        availableWidth: availableWidth,
+        maxColumns: maxColumns,
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+        children: [
+          for (final item in filteredDirect)
+            IranDirectDownloadCard(
+              fileName: item.fileName,
+              server: item.server,
+              size: item.size,
+              qualitySource: item.fileName,
+              mayCensorContent: item.mayCensorContent,
+              accentColor: mainColor,
+              margin: EdgeInsets.zero,
+              onDownload: () => _launchUrl(item.url),
+              onCopy: () => _copyToClipboard(item.url),
+            ),
+        ],
       ),
     ];
   }
 
   // --- 3. Watch Options UI ---
-  List<Widget> _buildWatchOptionsSlivers(ThemeData theme, Color mainColor) {
+  List<Widget> _buildWatchOptionsSlivers({
+    required ThemeData theme,
+    required Color mainColor,
+    required double availableWidth,
+    required double horizontalPadding,
+  }) {
     final keys = _watchOptions.keys.toList();
+    final headerOuterAdjust =
+        horizontalPadding > 16 ? horizontalPadding - 16 : 0.0;
 
     return [
-      SliverToBoxAdapter(
-        child: IranSectionHeader(
-          icon: Icons.play_circle_filled_rounded,
-          pixelAsset: RetroPixelAssets.play,
-          title: 'Streaming Watch Options',
-          accentColor: mainColor,
-          count: keys.length,
-        ),
-      ),
       SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final key = keys[index];
-              final optionData = _watchOptions[key];
-              return _buildWatchOptionTile(theme, mainColor, key, optionData);
-            },
-            childCount: keys.length,
+        padding: EdgeInsets.symmetric(horizontal: headerOuterAdjust),
+        sliver: SliverToBoxAdapter(
+          child: IranSectionHeader(
+            icon: Icons.play_circle_filled_rounded,
+            pixelAsset: RetroPixelAssets.play,
+            title: 'Streaming Watch Options',
+            accentColor: mainColor,
+            count: keys.length,
           ),
         ),
+      ),
+      IranResponsiveSliverCardGrid(
+        availableWidth: availableWidth,
+        maxColumns: 3,
+        padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+        children: [
+          for (final key in keys)
+            _buildWatchOptionTile(
+              theme,
+              mainColor,
+              key,
+              _watchOptions[key],
+              margin: EdgeInsets.zero,
+            ),
+        ],
       ),
     ];
   }
 
-  Widget _buildWatchOptionTile(ThemeData theme, Color mainColor, String name,
-      Map<String, dynamic>? optionData) {
+  Widget _buildWatchOptionTile(
+    ThemeData theme,
+    Color mainColor,
+    String name,
+    Map<String, dynamic>? optionData, {
+    EdgeInsetsGeometry margin = const EdgeInsets.only(bottom: 8),
+  }) {
     final colorScheme = theme.colorScheme;
     final url = optionData?['url']?.toString() ?? '';
     final hasAds = optionData?['hasAds'] == true;
@@ -542,7 +749,7 @@ class _IranMovieWatchPageState extends State<IranMovieWatchPage> {
     final radius = RetroPixelThemeExtension.radiusOr(context, 16);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: margin,
       child: ExpressiveInteractiveContainer(
         borderRadius: radius,
         onTap: url.isNotEmpty ? () => _launchUrl(url) : null,
