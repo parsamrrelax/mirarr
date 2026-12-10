@@ -321,7 +321,8 @@ class _MovieSearchScreenState extends State<MovieSearchScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final currentGenres = genres.isEmpty ? _dummyGenres : genres;
+    final bool showGenreSkeletons = _isGenresLoading && genres.isEmpty;
+    final currentGenres = showGenreSkeletons ? _dummyGenres : genres;
     final bool primaryFailed = !_isPrimaryLoading &&
         _primaryError != null &&
         trendingMovies.isEmpty &&
@@ -493,13 +494,13 @@ class _MovieSearchScreenState extends State<MovieSearchScreen> {
                           final genreLoading = genres.isNotEmpty &&
                               !genreFailed &&
                               !moviesByGenre.containsKey(genre.id);
-                          final moviesList = genres.isEmpty
+                          final moviesList = showGenreSkeletons
                               ? _dummyMoviesByGenre[genre.id]
                               : genreLoading
                                   ? _dummyMovies
                                   : moviesByGenre[genre.id];
 
-                          final loading = genres.isEmpty || genreLoading;
+                          final loading = showGenreSkeletons || genreLoading;
                           final header = _buildSectionHeader(
                             genre.name,
                             loading || moviesByGenre[genre.id] == null
@@ -512,7 +513,7 @@ class _MovieSearchScreenState extends State<MovieSearchScreen> {
                             children: [
                               const SizedBox(height: 16),
                               // Skeletonize title until real genre names arrive.
-                              genres.isEmpty
+                              showGenreSkeletons
                                   ? _skeletonCard(child: header)
                                   : header,
                               const SizedBox(height: 12),

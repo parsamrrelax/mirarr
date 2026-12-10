@@ -251,6 +251,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Dune'), findsAtLeastNWidgets(1));
+      expect(find.text('Genre Placeholder 1'), findsNothing);
       expect(find.text('Try Again'), findsNothing);
     });
 
@@ -294,6 +295,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Severance'), findsAtLeastNWidgets(1));
+      expect(find.text('Genre Placeholder 1'), findsNothing);
       expect(find.text('Try Again'), findsNothing);
     });
   });

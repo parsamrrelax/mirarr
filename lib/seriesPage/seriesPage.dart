@@ -289,7 +289,8 @@ class _SerieSearchScreenState extends State<SerieSearchScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final currentGenres = genres.isEmpty ? _dummyGenres : genres;
+    final bool showGenreSkeletons = _isGenresLoading && genres.isEmpty;
+    final currentGenres = showGenreSkeletons ? _dummyGenres : genres;
     final bool primaryFailed = !_isPrimaryLoading &&
         _primaryError != null &&
         trendingSeries.isEmpty &&
@@ -457,13 +458,13 @@ class _SerieSearchScreenState extends State<SerieSearchScreen> {
                           final genreLoading = genres.isNotEmpty &&
                               !genreFailed &&
                               !seriesByGenre.containsKey(genre.id);
-                          final seriesList = genres.isEmpty
+                          final seriesList = showGenreSkeletons
                               ? _dummySeriesByGenre[genre.id]
                               : genreLoading
                                   ? _dummySeries
                                   : seriesByGenre[genre.id];
 
-                          final loading = genres.isEmpty || genreLoading;
+                          final loading = showGenreSkeletons || genreLoading;
                           final header = _buildSectionHeader(
                             genre.name,
                             loading || seriesByGenre[genre.id] == null
@@ -476,7 +477,7 @@ class _SerieSearchScreenState extends State<SerieSearchScreen> {
                             children: [
                               const SizedBox(height: 16),
                               // Skeletonize title until real genre names arrive.
-                              genres.isEmpty
+                              showGenreSkeletons
                                   ? _skeletonCard(child: header)
                                   : header,
                               const SizedBox(height: 12),
