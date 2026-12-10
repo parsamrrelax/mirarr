@@ -1,15 +1,18 @@
+import 'package:Mirarr/moviesPage/functions/f2m_parser.dart';
+import 'package:Mirarr/seriesPage/checkers/custom_tmdb_ids_effects_series.dart';
+import 'package:Mirarr/utils/retro_pixel_theme.dart';
+import 'package:Mirarr/widgets/iran_watch_components.dart';
+import 'package:Mirarr/widgets/m3_expressive_spinner.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher_string.dart';
-import 'package:Mirarr/moviesPage/functions/f2m_parser.dart';
-import 'package:Mirarr/seriesPage/checkers/custom_tmdb_ids_effects_series.dart';
-import 'package:Mirarr/widgets/expressive_interactive_container.dart';
 
 class IranSeriesF2MPage extends StatefulWidget {
   final int serieId;
   final String serieName;
   final String imdbId;
   final List<F2MSeasonGroup> f2mGroups;
+  final Future<List<F2MSeasonGroup>> Function(String imdbId)? f2mLoader;
 
   const IranSeriesF2MPage({
     super.key,
@@ -17,6 +20,7 @@ class IranSeriesF2MPage extends StatefulWidget {
     required this.serieName,
     required this.imdbId,
     required this.f2mGroups,
+    this.f2mLoader,
   });
 
   @override
@@ -42,7 +46,8 @@ class _IranSeriesF2MPageState extends State<IranSeriesF2MPage> {
       _isLoading = true;
     });
     try {
-      final fetched = await fetchF2MDownloadLinks(widget.imdbId);
+      final loader = widget.f2mLoader ?? fetchF2MDownloadLinks;
+      final fetched = await loader(widget.imdbId);
       if (mounted) {
         setState(() {
           _groups = fetched;
@@ -89,11 +94,13 @@ class _IranSeriesF2MPageState extends State<IranSeriesF2MPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final mainColor = getSeriesColor(context, widget.serieId);
 
     final availableSeasons = <String>['All'];
     for (final group in _groups) {
-      if (group.seasonName.isNotEmpty && !availableSeasons.contains(group.seasonName)) {
+      if (group.seasonName.isNotEmpty &&
+          !availableSeasons.contains(group.seasonName)) {
         availableSeasons.add(group.seasonName);
       }
     }
@@ -104,10 +111,10 @@ class _IranSeriesF2MPageState extends State<IranSeriesF2MPage> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
+      backgroundColor: colorScheme.surface,
       appBar: AppBar(
         scrolledUnderElevation: 0,
-        backgroundColor: theme.colorScheme.surface,
+        backgroundColor: colorScheme.surface,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
@@ -122,169 +129,185 @@ class _IranSeriesF2MPageState extends State<IranSeriesF2MPage> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
+            const SizedBox(height: 2),
             Row(
               children: [
                 Text(
                   'F2M Downloads',
                   style: TextStyle(
                     fontSize: 11,
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: mainColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('🇮🇷', style: TextStyle(fontSize: 10)),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Iran Region',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: mainColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const SizedBox(width: 8),
+                IranRegionBadge(accentColor: mainColor),
               ],
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh Downloads',
+            onPressed: _refreshF2M,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
       ),
-      body: _isLoading
-          ? Center(
-              child: CircularProgressIndicator(color: mainColor),
-            )
-          : _groups.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32.0),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: mainColor.withValues(alpha: 0.1),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.tv_off_outlined,
-                            size: 40,
-                            color: mainColor,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No F2M Downloads Available',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'No F2M downloads were found for this series right now.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-              : ListView(
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  children: [
-                    // Season Filter Dropdown Header
-                    if (availableSeasons.length > 2)
-                      Padding(
-                        key: const ValueKey('season_filter_dropdown_header'),
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: _isLoading
+              ? const Center(child: M3ExpressiveSpinner())
+              : _groups.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: mainColor.withValues(alpha: 0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.tv_off_outlined,
+                                size: 40,
+                                color: mainColor,
+                              ),
                             ),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(Icons.filter_list_rounded, size: 20, color: mainColor),
-                              const SizedBox(width: 10),
-                              Text(
-                                'Season:',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'No F2M Downloads Available',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: DropdownButtonHideUnderline(
-                                  child: DropdownButton<String>(
-                                    value: availableSeasons.contains(_selectedSeasonFilter)
-                                        ? _selectedSeasonFilter
-                                        : 'All',
-                                    isExpanded: true,
-                                    icon: Icon(Icons.arrow_drop_down_rounded, color: mainColor),
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: mainColor,
-                                    ),
-                                    dropdownColor: theme.colorScheme.surfaceContainerHigh,
-                                    borderRadius: BorderRadius.circular(14),
-                                    onChanged: (String? newValue) {
-                                      if (newValue != null && newValue != _selectedSeasonFilter) {
-                                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                                          if (mounted) {
-                                            setState(() {
-                                              _selectedSeasonFilter = newValue;
-                                            });
-                                          }
-                                        });
-                                      }
-                                    },
-                                    items: availableSeasons.map((season) {
-                                      return DropdownMenuItem<String>(
-                                        value: season,
-                                        child: Text(season),
-                                      );
-                                    }).toList(),
-                                  ),
-                                ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'No F2M downloads were found for this series right now.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
                               ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 18),
+                            FilledButton.tonalIcon(
+                              onPressed: _refreshF2M,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Try Again'),
+                            ),
+                          ],
                         ),
                       ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _refreshF2M,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        children: [
+                          // Season Filter Dropdown Header
+                          if (availableSeasons.length > 2)
+                            Padding(
+                              key: const ValueKey('season_filter_dropdown_header'),
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 4),
+                                decoration:
+                                    RetroPixelThemeExtension.adaptiveDecoration(
+                                  context,
+                                  fallbackRadius: 14,
+                                  color: colorScheme.surfaceContainerHigh,
+                                  fallbackBorderColor: colorScheme.outlineVariant
+                                      .withValues(alpha: 0.35),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.filter_list_rounded,
+                                        size: 20, color: mainColor),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'Season:',
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: DropdownButtonHideUnderline(
+                                        child: DropdownButton<String>(
+                                          value: availableSeasons
+                                                  .contains(_selectedSeasonFilter)
+                                              ? _selectedSeasonFilter
+                                              : 'All',
+                                          isExpanded: true,
+                                          icon: Icon(Icons.arrow_drop_down_rounded,
+                                              color: mainColor),
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: mainColor,
+                                          ),
+                                          dropdownColor:
+                                              colorScheme.surfaceContainerHigh,
+                                          borderRadius: BorderRadius.circular(
+                                            RetroPixelThemeExtension.radiusOr(
+                                                context, 14),
+                                          ),
+                                          onChanged: (String? newValue) {
+                                            if (newValue != null &&
+                                                newValue !=
+                                                    _selectedSeasonFilter) {
+                                              WidgetsBinding.instance
+                                                  .addPostFrameCallback((_) {
+                                                if (mounted) {
+                                                  setState(() {
+                                                    _selectedSeasonFilter =
+                                                        newValue;
+                                                  });
+                                                }
+                                              });
+                                            }
+                                          },
+                                          items: availableSeasons.map((season) {
+                                            return DropdownMenuItem<String>(
+                                              value: season,
+                                              child: Text(season),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
 
-                    // Season Dropdown Accordions
-                    ...filteredGroups.map((group) {
-                      return _SeasonDropdownCard(
-                        key: ObjectKey(group),
-                        group: group,
-                        theme: theme,
-                        mainColor: mainColor,
-                        initiallyExpanded: false,
-                        onLaunchUrl: _launchUrl,
-                        onCopyUrl: _copyToClipboard,
-                      );
-                    }).toList(),
+                          // Season Dropdown Accordions
+                          ...filteredGroups.map((group) {
+                            return _SeasonDropdownCard(
+                              key: ObjectKey(group),
+                              group: group,
+                              theme: theme,
+                              mainColor: mainColor,
+                              initiallyExpanded: filteredGroups.length == 1,
+                              onLaunchUrl: _launchUrl,
+                              onCopyUrl: _copyToClipboard,
+                            );
+                          }),
 
-                    const SizedBox(key: ValueKey('bottom_spacing'), height: 24),
-                  ],
-                ),
+                          const SizedBox(
+                              key: ValueKey('bottom_spacing'), height: 24),
+                        ],
+                      ),
+                    ),
+        ),
+      ),
     );
   }
 }
@@ -324,17 +347,17 @@ class _SeasonDropdownCardState extends State<_SeasonDropdownCard> {
   Widget build(BuildContext context) {
     final group = widget.group;
     final theme = widget.theme;
+    final colorScheme = theme.colorScheme;
     final mainColor = widget.mainColor;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Container(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
-          ),
+        decoration: RetroPixelThemeExtension.adaptiveDecoration(
+          context,
+          fallbackRadius: 18,
+          color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.45),
+          fallbackBorderColor: colorScheme.outlineVariant.withValues(alpha: 0.3),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -347,14 +370,17 @@ class _SeasonDropdownCardState extends State<_SeasonDropdownCard> {
                 });
               },
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
                         color: mainColor.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(
+                          RetroPixelThemeExtension.radiusOr(context, 10),
+                        ),
                       ),
                       child: Icon(
                         Icons.video_library_rounded,
@@ -368,7 +394,9 @@ class _SeasonDropdownCardState extends State<_SeasonDropdownCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            group.seasonName.isNotEmpty ? group.seasonName : 'Downloads',
+                            group.seasonName.isNotEmpty
+                                ? group.seasonName
+                                : 'Downloads',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
@@ -378,7 +406,7 @@ class _SeasonDropdownCardState extends State<_SeasonDropdownCard> {
                           Text(
                             '${group.items.length} quality ${group.items.length == 1 ? 'option' : 'options'}',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                              color: colorScheme.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -387,7 +415,7 @@ class _SeasonDropdownCardState extends State<_SeasonDropdownCard> {
                     Container(
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest,
+                        color: colorScheme.surfaceContainerHighest,
                         shape: BoxShape.circle,
                       ),
                       child: AnimatedRotation(
@@ -408,181 +436,24 @@ class _SeasonDropdownCardState extends State<_SeasonDropdownCard> {
             AnimatedCrossFade(
               firstChild: const SizedBox(width: double.infinity),
               secondChild: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                 child: Column(
                   children: group.items.map((item) {
-                    return _buildF2MItemCard(
-                        theme, mainColor, item, widget.onLaunchUrl, widget.onCopyUrl);
+                    return IranF2MItemCard(
+                      item: item,
+                      accentColor: mainColor,
+                      onLaunchUrl: widget.onLaunchUrl,
+                      onCopyUrl: widget.onCopyUrl,
+                    );
                   }).toList(),
                 ),
               ),
-              crossFadeState: _isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+              crossFadeState: _isExpanded
+                  ? CrossFadeState.showSecond
+                  : CrossFadeState.showFirst,
               duration: const Duration(milliseconds: 250),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildF2MItemCard(
-    ThemeData theme,
-    Color mainColor,
-    F2MDownloadItem item,
-    Future<void> Function(String url) onLaunchUrl,
-    Future<void> Function(String url) onCopyUrl,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: ExpressiveInteractiveContainer(
-        borderRadius: 16,
-        child: Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.6),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
-            ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Quality Title as Main Title
-              Row(
-                children: [
-                  Icon(Icons.cloud_download_outlined, size: 18, color: mainColor),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      item.title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              // Tag Chips
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  _buildMetaChip(
-                    theme,
-                    'F2M',
-                    theme.colorScheme.surfaceContainerHighest,
-                    theme.colorScheme.onSurfaceVariant,
-                  ),
-                  ...item.extraTags.map((tag) {
-                    Color tagBg = Colors.teal.withValues(alpha: 0.2);
-                    Color tagText = Colors.teal;
-                    if (tag.contains('Dubbed')) {
-                      tagBg = Colors.amber.withValues(alpha: 0.2);
-                      tagText = Colors.amber;
-                    } else if (tag.contains('Sub')) {
-                      tagBg = Colors.blue.withValues(alpha: 0.2);
-                      tagText = Colors.blue;
-                    }
-                    return _buildMetaChip(theme, tag, tagBg, tagText);
-                  }),
-                  if (item.quality.isNotEmpty && item.quality != item.title)
-                    _buildMetaChip(
-                      theme,
-                      item.quality,
-                      Colors.blue.withValues(alpha: 0.2),
-                      Colors.blue,
-                    ),
-                  if (item.encoder.isNotEmpty)
-                    _buildMetaChip(
-                      theme,
-                      item.encoder,
-                      Colors.purple.withValues(alpha: 0.2),
-                      Colors.purple,
-                    ),
-                  if (item.size.isNotEmpty)
-                    _buildMetaChip(
-                      theme,
-                      item.size,
-                      mainColor.withValues(alpha: 0.2),
-                      mainColor,
-                    ),
-                ],
-              ),
-
-              const SizedBox(height: 8),
-
-              // Download links
-              ...item.links.map((link) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 36,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: mainColor,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            icon: const Icon(Icons.download_rounded, size: 16),
-                            label: Text(
-                              link.label,
-                              style: const TextStyle(fontSize: 12),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onPressed: () => onLaunchUrl(link.url),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        height: 36,
-                        width: 36,
-                        child: IconButton.filledTonal(
-                          padding: EdgeInsets.zero,
-                          iconSize: 16,
-                          tooltip: 'Copy Link',
-                          icon: const Icon(Icons.copy_rounded),
-                          onPressed: () => onCopyUrl(link.url),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMetaChip(
-      ThemeData theme, String label, Color bg, Color textCol) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: textCol,
         ),
       ),
     );
